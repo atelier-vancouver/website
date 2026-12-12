@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import showdown from "showdown";
 import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import { useElementSize } from "@vueuse/core";
 import AnimatedLogo from "./AnimatedLogo.vue";
 import CountDownText from "./CountDownText.vue";
+import { loadDecks } from "./decks";
 import EditorIcon from "./EditorIcon.vue";
 import Lines from "./Lines.vue";
+import { markdown } from "./markdown";
 import MerchInkFilter from "./MerchInkFilter.vue";
 import Pill from "./Pill.vue";
 import SessionEditor from "./SessionEditor.vue";
@@ -21,16 +22,17 @@ import {
   centerText,
   countdownTitle,
   countdownToTime,
-  isParamsEmpty,
+  currentDeck,
+  currentIndex,
+  currentSlide,
   mainContentState,
-  presets,
+  openSlide,
   qotd,
-  selectedPreset,
-  selectedPresetStage,
   showBottomLeftNotes,
   showBottomRightNotes,
   showTopLeftNotes,
   showTopRightNotes,
+  startTimer,
   topLeftNotes,
   topLeftNotesSize,
   topLeftText,
@@ -54,20 +56,9 @@ const previewStyle = computed(() =>
     : undefined,
 );
 
-// set preset to UBC on weekends and Weeknights on weekdays
-onMounted(() => {
-  if (isParamsEmpty.value) {
-    const date = new Date();
-    const day = date.getDay();
-
-    if (day === 0 || day === 6) {
-      // Sunday or Saturday
-      presets.find((p) => p.name === "UBC")?.stages[0].set();
-    } else {
-      // Weeknights
-      presets.find((p) => p.name === "Weeknights")?.stages[0].set();
-    }
-  }
+onMounted(async () => {
+  await loadDecks();
+  startTimer(); // a link straight to a timer slide
 });
 
 // Slides keep the automatic Vancouver sunrise/sunset theme.
@@ -124,23 +115,6 @@ onMounted(() => {
 });
 
 // keyboard shortcuts
-function selectStage(offset: number) {
-  const preset = presets.find((p) => p.name === selectedPreset.value);
-  if (!preset) {
-    return;
-  }
-  const currentIndex = preset.stages.findIndex(
-    (s) => s.name === selectedPresetStage.value,
-  );
-  if (currentIndex < 0) {
-    return;
-  }
-  const stage = preset.stages[currentIndex + offset];
-  if (!stage) {
-    return;
-  }
-  stage.set();
-}
 onMounted(() => {
   function onKeyDown(e: KeyboardEvent) {
     if (
@@ -158,11 +132,11 @@ onMounted(() => {
         break;
       case "ArrowRight":
         e.preventDefault();
-        selectStage(1);
+        openSlide(currentIndex.value + 1);
         break;
       case "ArrowLeft":
         e.preventDefault();
-        selectStage(-1);
+        openSlide(currentIndex.value - 1);
         break;
     }
   }
@@ -171,21 +145,11 @@ onMounted(() => {
   onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
 });
 
-const converter = new showdown.Converter();
-const topLeftNotesHtml = computed(() =>
-  topLeftNotes.value ? converter.makeHtml(topLeftNotes.value) : undefined,
-);
-const topRightNotesHtml = computed(() =>
-  topRightNotes.value ? converter.makeHtml(topRightNotes.value) : undefined,
-);
-const bottomLeftNotesHtml = computed(() =>
-  bottomLeftNotes.value ? converter.makeHtml(bottomLeftNotes.value) : undefined,
-);
-const bottomRightNotesHtml = computed(() =>
-  bottomRightNotes.value
-    ? converter.makeHtml(bottomRightNotes.value)
-    : undefined,
-);
+const noteHtml = (note: string) => (note ? markdown(note) : undefined);
+const topLeftNotesHtml = computed(() => noteHtml(topLeftNotes.value));
+const topRightNotesHtml = computed(() => noteHtml(topRightNotes.value));
+const bottomLeftNotesHtml = computed(() => noteHtml(bottomLeftNotes.value));
+const bottomRightNotesHtml = computed(() => noteHtml(bottomRightNotes.value));
 
 async function toggleFullscreen() {
   if (isPresenting.value) {
@@ -267,33 +231,20 @@ onMounted(() => {
           <div v-if="!isPresenting" class="preview-heading">
             <span
               >Preview
-              <span class="preview-stage">{{
-                selectedPresetStage?.replace("work session", "focus ")
-              }}</span></span
+              <span class="preview-stage">{{ currentSlide.name }}</span></span
             >
             <div class="slide-navigation">
               <button
                 aria-label="Previous slide"
-                :disabled="
-                  !selectedPreset ||
-                  selectedPresetStage ===
-                    presets.find((p) => p.name === selectedPreset)?.stages[0]
-                      .name
-                "
-                @click="selectStage(-1)"
+                :disabled="currentIndex === 0"
+                @click="openSlide(currentIndex - 1)"
               >
                 <EditorIcon name="left" />
               </button>
               <button
                 aria-label="Next slide"
-                :disabled="
-                  !selectedPreset ||
-                  selectedPresetStage ===
-                    presets
-                      .find((p) => p.name === selectedPreset)
-                      ?.stages.at(-1)?.name
-                "
-                @click="selectStage(1)"
+                :disabled="currentIndex === currentDeck.slides.length - 1"
+                @click="openSlide(currentIndex + 1)"
               >
                 <EditorIcon name="right" />
               </button>
@@ -437,6 +388,7 @@ onMounted(() => {
 
     // Invert QR codes, then screen away their now-black background so the
     // texture shows through.
+    :deep(img.invert),
     :deep(img[src^="data:image/svg+xml,"]) {
       filter: invert(1);
       mix-blend-mode: screen;
@@ -480,6 +432,44 @@ onMounted(() => {
       color: var(--session-text);
       letter-spacing: -0.02em;
       font-weight: 400;
+    }
+
+    // A blank line between paragraphs. Images bring their own space.
+    :deep(p + p:not(:has(> .slide-image))) {
+      margin-top: 1em;
+    }
+
+    // Images placed on the dashboard (decks.ts). Mirrored in slides.css in host-discord-bot.
+    :deep(.slide-image) {
+      display: block;
+      max-width: 100%;
+      margin-top: 0.8rem;
+
+      &.frame {
+        border-radius: 10px;
+        box-shadow: 0 0 10px rgb(0 0 0 / 0.5);
+      }
+    }
+    .main-content :deep(.slide-image) {
+      margin: 0.8rem auto 0;
+
+      &:first-child {
+        margin-top: 0;
+      }
+      &.above {
+        margin: 0 auto 2.5rem;
+      }
+    }
+    .notes :deep(.slide-image) {
+      margin-top: 0.5rem;
+    }
+    .notes .right {
+      :deep(p) {
+        text-align: end;
+      }
+      :deep(.slide-image) {
+        margin-left: auto;
+      }
     }
 
     .main-content {

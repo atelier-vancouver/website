@@ -15,6 +15,15 @@
     "binding": "ASSETS",
     "directory": "./dist/client",
   },
+  // The decks edited on admin.atelier.place/slides, from the atelier-bot Worker
+  // (host-discord-bot). Deploy that Worker first when its PublicSlides entrypoint changes.
+  "services": [
+    {
+      "binding": "SLIDES",
+      "service": "atelier-bot",
+      "entrypoint": "PublicSlides",
+    },
+  ],
   "observability": {
     "enabled": true,
   },

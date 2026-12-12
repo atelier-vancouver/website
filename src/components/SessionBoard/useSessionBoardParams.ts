@@ -1,15 +1,22 @@
-import { computed, type WritableComputedRef } from "vue";
-import openCollectiveQrCodeSvg from "@/assets/images/opencollective-qr.svg?raw";
-import grainImageUrl from "@/assets/images/session-board/grain.png?url";
-import logoImageUrl from "@/assets/images/session-board/logo.svg?url";
+import { computed } from "vue";
 import { useUrlSearchParams } from "@vueuse/core";
-import lumaHeaderImageUrl from "./assets/luma-header.png?url";
-import merchImageUrl from "./assets/merch.png?url";
-import wifiQrCodeSvg from "./wifi-qr-code.svg?raw";
+import {
+  centerHtml,
+  decks,
+  defaultDeck,
+  noteMarkdown,
+  type Deck,
+  type Slide,
+} from "./decks";
+import { markdown } from "./markdown";
+
+// What is on screen: the current slide of a published deck, plus whatever the host changed
+// live. Only the live changes are kept in the URL, so editing a deck on the dashboard updates
+// every link to it.
 
 const rawParams = useUrlSearchParams<{
-  preset?: (typeof presets)[number]["name"];
-  presetStage?: (typeof presets)[number]["stages"][number]["name"];
+  preset?: string; // deck id
+  presetStage?: string; // slide id
 
   topLeftText?: string;
   topRightText?: string;
@@ -43,503 +50,201 @@ const rawParams = useUrlSearchParams<{
 }>("hash-params", {
   writeMode: "push",
 });
-export const isParamsEmpty = computed(() => {
-  return Object.keys(rawParams).length === 0;
-});
 
-function paramToRef<Key extends keyof typeof rawParams>(
+export const currentDeck = computed(
+  () => decks.value.find((d) => d.id === rawParams.preset) ?? defaultDeck.value,
+);
+export const currentIndex = computed(() =>
+  Math.max(
+    0,
+    currentDeck.value.slides.findIndex((s) => s.id === rawParams.presetStage),
+  ),
+);
+export const currentSlide = computed(
+  () => currentDeck.value.slides[currentIndex.value],
+);
+
+type Time = { hour: number; minute: number };
+interface Fields {
+  topLeftText: string;
+  topRightText: string;
+  bottomLeftText: string;
+  bottomRightText: string;
+  mainContentState: "timer" | "text" | "qotd";
+  qotd: string;
+  countdownTitle: string;
+  countdownToTime: Time;
+  centerText: string;
+  topLeftNotes: string;
+  topLeftNotesSize: number;
+  showTopLeftNotes: boolean;
+  topRightNotes: string;
+  topRightNotesSize: number;
+  showTopRightNotes: boolean;
+  bottomLeftNotes: string;
+  bottomLeftNotesSize: number;
+  showBottomLeftNotes: boolean;
+  bottomRightNotes: string;
+  bottomRightNotesSize: number;
+  showBottomRightNotes: boolean;
+}
+
+// The part of the center each layout fills.
+function centerFields(slide: Slide): Partial<Fields> {
+  if (slide.layout === "question") return { qotd: slide.text };
+  if (slide.layout === "timer") return { countdownTitle: slide.text };
+  return { centerText: centerHtml(slide, markdown) };
+}
+
+// A slide's content before live changes. The question, timer title and text that its layout
+// doesn't use come from the slides before it, so switching layouts live has a starting point.
+function fieldsOf(deck: Deck, index: number): Fields {
+  const slide = deck.slides[index];
+  const { topLeft, topRight, bottomLeft, bottomRight } = slide.corners;
+  return {
+    qotd: "",
+    countdownTitle: "",
+    centerText: "",
+    ...Object.assign({}, ...deck.slides.slice(0, index + 1).map(centerFields)),
+    mainContentState: (
+      { question: "qotd", timer: "timer", text: "text", logo: "text" } as const
+    )[slide.layout],
+    countdownToTime: timeIn(slide.minutes),
+    topLeftText: topLeft.label,
+    topLeftNotes: noteMarkdown(topLeft),
+    topLeftNotesSize: topLeft.size,
+    showTopLeftNotes: true,
+    topRightText: topRight.label,
+    topRightNotes: noteMarkdown(topRight),
+    topRightNotesSize: topRight.size,
+    showTopRightNotes: true,
+    bottomLeftText: bottomLeft.label,
+    bottomLeftNotes: noteMarkdown(bottomLeft),
+    bottomLeftNotesSize: bottomLeft.size,
+    showBottomLeftNotes: true,
+    bottomRightText: bottomRight.label,
+    bottomRightNotes: noteMarkdown(bottomRight),
+    bottomRightNotesSize: bottomRight.size,
+    showBottomRightNotes: true,
+  };
+}
+const published = computed(() =>
+  fieldsOf(currentDeck.value, currentIndex.value),
+);
+
+function field<Key extends keyof Fields>(
   key: Key,
-  config: (typeof rawParams)[Key],
-): WritableComputedRef<
-  NonNullable<(typeof rawParams)[Key]>,
-  (typeof rawParams)[Key]
->;
-function paramToRef<Key extends keyof typeof rawParams>(
-  key: Key,
-): WritableComputedRef<(typeof rawParams)[Key] | undefined>;
-function paramToRef<Key extends keyof typeof rawParams, Cooked>(
-  key: Key,
-  config: {
-    default: Cooked;
-    fromRaw: (
-      rawValue: (typeof rawParams)[Key] | undefined,
-    ) => Cooked | undefined;
-    toRaw?: (value: Cooked | undefined) => (typeof rawParams)[Key] | undefined;
-  },
-): WritableComputedRef<Cooked, Cooked | undefined>;
-function paramToRef<Key extends keyof typeof rawParams, Cooked>(
-  key: Key,
-  config: {
-    default?: Cooked;
-    fromRaw: (rawValue: (typeof rawParams)[Key] | undefined) => Cooked;
-    toRaw?: (value: Cooked) => (typeof rawParams)[Key] | undefined;
-  },
-): WritableComputedRef<Cooked, Cooked>;
-function paramToRef<
-  Key extends keyof typeof rawParams,
-  Cooked = (typeof rawParams)[Key],
->(
-  key: Key,
-  config?:
-    | (typeof rawParams)[Key]
-    | {
-        default?: Cooked;
-        fromRaw: (
-          rawValue: (typeof rawParams)[Key] | undefined,
-        ) => Cooked | undefined;
-        toRaw?: (
-          value: Cooked | undefined,
-        ) => (typeof rawParams)[Key] | undefined;
-      },
+  fromRaw: (raw: string) => Fields[Key],
+  toRaw: (value: Fields[Key]) => string = String,
 ) {
-  return computed({
-    get() {
-      if (typeof config === "object") {
-        if (rawParams[key] === undefined) {
-          return config.default;
-        }
-        return config?.fromRaw?.(rawParams[key]) ?? config?.default;
-      }
-
-      return rawParams[key] ?? config;
+  return computed<Fields[Key]>({
+    get: () => {
+      const raw = rawParams[key];
+      return raw === undefined ? published.value[key] : fromRaw(raw);
     },
-    set(value) {
-      if (typeof config === "object") {
-        if (value === config.default) {
-          // If the value is the default, we set it to undefined
-          // to remove it from the URL params.
-          rawParams[key] = undefined;
-          return;
-        }
-      } else if (value === config) {
-        // If the value is the same as the default, we set it to undefined
-        // to remove it from the URL params.
-        rawParams[key] = undefined;
-        return;
-      }
-
-      // @ts-ignore
-      rawParams[key] = config?.toRaw?.(value) ?? String(value);
+    set: (value) => {
+      const raw = toRaw(value);
+      // Back to the published content: nothing to keep in the URL.
+      const isPublished = raw === toRaw(published.value[key]);
+      (rawParams as Record<string, string | undefined>)[key] =
+        isPublished && key !== "countdownToTime" ? undefined : raw;
     },
   });
 }
+const text = (raw: string) => raw;
+const bool = (raw: string) => raw === "true";
 
-export const selectedPreset = paramToRef("preset");
-export const selectedPresetStage = paramToRef("presetStage");
+export const topLeftText = field("topLeftText", text);
+export const topRightText = field("topRightText", text);
+export const bottomLeftText = field("bottomLeftText", text);
+export const bottomRightText = field("bottomRightText", text);
 
-export const topLeftText = paramToRef("topLeftText", ":time:");
-export const topRightText = paramToRef("topRightText", "");
-export const bottomLeftText = paramToRef("bottomLeftText", "");
-export const bottomRightText = paramToRef("bottomRightText", "");
-
-export const mainContentState = paramToRef("mainContentState", "qotd");
-
-export const qotd = paramToRef("qotd", "");
-
-export const countdownTitle = paramToRef("countdownTitle", "Break Starts");
-export const countdownToTime = paramToRef("countdownToTime", {
-  default: { hour: 13, minute: 20 },
-  fromRaw(rawValue) {
-    if (!rawValue) return undefined;
-    const [hour, minute] = rawValue.split(":").map((part) => {
-      const num = Number(part);
-      if (isNaN(num)) {
-        return 0;
-      }
-      return num;
-    });
-    return { hour, minute };
+export const mainContentState = field(
+  "mainContentState",
+  (raw) => raw as Fields["mainContentState"],
+);
+export const qotd = field("qotd", text);
+export const countdownTitle = field("countdownTitle", text);
+export const countdownToTime = field(
+  "countdownToTime",
+  (raw) => {
+    const [hour, minute] = raw.split(":").map((part) => Number(part) || 0);
+    return { hour, minute: minute ?? 0 };
   },
-  toRaw(value) {
-    if (!value) return undefined;
-    let hour = value.hour;
-    let minute = value.minute;
+  ({ hour, minute }) => `${hour}:${String(minute).padStart(2, "0")}`,
+);
+export const centerText = field("centerText", text);
 
-    const extraMinutes = minute - 60;
-    if (extraMinutes >= 0) {
-      hour += Math.floor(extraMinutes / 60);
-      minute = extraMinutes % 60;
-    }
+export const topLeftNotes = field("topLeftNotes", text);
+export const topLeftNotesSize = field("topLeftNotesSize", Number);
+export const showTopLeftNotes = field("showTopLeftNotes", bool);
+export const topRightNotes = field("topRightNotes", text);
+export const topRightNotesSize = field("topRightNotesSize", Number);
+export const showTopRightNotes = field("showTopRightNotes", bool);
+export const bottomLeftNotes = field("bottomLeftNotes", text);
+export const bottomLeftNotesSize = field("bottomLeftNotesSize", Number);
+export const showBottomLeftNotes = field("showBottomLeftNotes", bool);
+export const bottomRightNotes = field("bottomRightNotes", text);
+export const bottomRightNotesSize = field("bottomRightNotesSize", Number);
+export const showBottomRightNotes = field("showBottomRightNotes", bool);
 
-    const formattedHour = String(hour);
-    const formattedMinute = String(minute).padStart(2, "0");
-
-    return `${formattedHour}:${formattedMinute}`;
-  },
-});
-
-export const centerText = paramToRef("centerText", "");
-
-export const topLeftNotes = paramToRef("topLeftNotes", "");
-export const topLeftNotesSize = paramToRef("topLeftNotesSize", {
-  default: 3,
-  fromRaw: Number,
-});
-export const showTopLeftNotes = paramToRef("showTopLeftNotes", {
-  default: true,
-  fromRaw: (rawValue) => rawValue === "true",
-  toRaw: (value) => (value ? "true" : "false"),
-});
-
-export const topRightNotes = paramToRef("topRightNotes", "");
-export const topRightNotesSize = paramToRef("topRightNotesSize", {
-  default: 3,
-  fromRaw: Number,
-});
-export const showTopRightNotes = paramToRef("showTopRightNotes", {
-  default: true,
-  fromRaw: (rawValue) => rawValue === "true",
-  toRaw: (value) => (value ? "true" : "false"),
-});
-
-export const bottomLeftNotes = paramToRef("bottomLeftNotes", "");
-export const bottomLeftNotesSize = paramToRef("bottomLeftNotesSize", {
-  default: 3,
-  fromRaw: Number,
-});
-export const showBottomLeftNotes = paramToRef("showBottomLeftNotes", {
-  default: true,
-  fromRaw: (rawValue) => rawValue === "true",
-  toRaw: (value) => (value ? "true" : "false"),
-});
-
-export const bottomRightNotes = paramToRef("bottomRightNotes", "");
-export const bottomRightNotesSize = paramToRef("bottomRightNotesSize", {
-  default: 3,
-  fromRaw: Number,
-});
-export const showBottomRightNotes = paramToRef("showBottomRightNotes", {
-  default: true,
-  fromRaw: (rawValue) => rawValue === "true",
-  toRaw: (value) => (value ? "true" : "false"),
-});
-
-export function reset() {
+// Opens a deck from its first slide, dropping every live change.
+export function openDeck(deck: Deck) {
   for (const key of Object.keys(rawParams)) {
-    // @ts-ignore
-    rawParams[key] = undefined;
+    (rawParams as Record<string, string | undefined>)[key] = undefined;
   }
+  rawParams.preset = deck.id;
+  enter(deck, 0);
 }
 
-export const presets: {
-  name: string;
-  stages: { name: string; set: () => void }[];
-}[] = [
-  {
-    name: "UBC",
-    stages: [
-      {
-        name: "welcome",
-        set() {
-          reset();
+// Moves to a slide of the current deck. Live changes carry over (a question typed on Welcome
+// stays for Intros) until a slide publishes something different in the same spot.
+export function openSlide(index: number) {
+  const deck = currentDeck.value;
+  if (!deck.slides[index]) return;
+  const before = fieldsOf(deck, currentIndex.value);
+  const after = fieldsOf(deck, index);
+  for (const key of Object.keys(after) as (keyof Fields)[]) {
+    if (key === "mainContentState" || before[key] !== after[key]) {
+      rawParams[key] = undefined;
+    }
+  }
+  for (const corner of [
+    "TopLeft",
+    "TopRight",
+    "BottomLeft",
+    "BottomRight",
+  ] as const) {
+    const notes = `${corner[0].toLowerCase()}${corner.slice(1)}Notes` as
+      | "topLeftNotes"
+      | "topRightNotes"
+      | "bottomLeftNotes"
+      | "bottomRightNotes";
+    // A new note is shown even if the last one was hidden.
+    if (before[notes] !== after[notes]) {
+      rawParams[`show${corner}Notes`] = undefined;
+    }
+  }
+  rawParams.preset = deck.id;
+  enter(deck, index);
+}
 
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "welcome";
+function enter(deck: Deck, index: number) {
+  const slide = deck.slides[index];
+  rawParams.presetStage = slide.id;
+  rawParams.countdownToTime = undefined;
+  startTimer();
+}
+// Timers start when their slide opens. The end time goes in the URL, so reloading keeps it.
+export function startTimer() {
+  if (currentSlide.value.layout !== "timer" || rawParams.countdownToTime)
+    return;
+  countdownToTime.value = timeIn(currentSlide.value.minutes);
+}
 
-          topRightText.value = "UBC";
-          qotd.value = "[TODO]";
-          bottomRightNotes.value = "Welcome to Atelier ❤️";
-
-          bottomLeftNotes.value = `# Hosts\n\n${[
-            "Alex",
-            "Shradha",
-            "Iris",
-            "Ray",
-          ].join("  \n")}`;
-          bottomLeftNotesSize.value = 2;
-        },
-      },
-      {
-        name: "intro",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "intro";
-
-          bottomRightNotes.value = `# Intro
-1. Name
-1. What are you working on?
-1. Question of the day`;
-          bottomRightNotesSize.value = 2;
-        },
-      },
-      {
-        name: "work session1",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "work session1";
-
-          bottomRightNotes.value = `Talk to a host for demos (short 2-min max show and tell)`;
-          mainContentState.value = "timer";
-          countdownToTime.value =
-            currentTimePlusMinutesRoundedToNearest5Minutes(55);
-          countdownTitle.value = "Break Starts";
-        },
-      },
-      {
-        name: "break",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "break";
-
-          mainContentState.value = "timer";
-          countdownToTime.value =
-            currentTimePlusMinutesRoundedToNearest5Minutes(10);
-          countdownTitle.value = "Break Ends";
-        },
-      },
-      {
-        name: "work session2",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "work session2";
-
-          mainContentState.value = "timer";
-          countdownToTime.value =
-            currentTimePlusMinutesRoundedToNearest5Minutes(50);
-          countdownTitle.value = "Demos Start";
-        },
-      },
-      {
-        name: "demos",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "demos";
-
-          mainContentState.value = "text";
-          centerText.value = "Gather around for demos!";
-        },
-      },
-      {
-        name: "donations",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "donations";
-
-          mainContentState.value = "text";
-          centerText.value = `<p style="">Donate at<br>atelier.place/donate</p>\n<img style=\"width: 20rem; display: block; margin: auto; margin-top: 0.5ch;\" src=\"data:image/svg+xml,${encodeURIComponent(openCollectiveQrCodeSvg)}\" />`;
-        },
-      },
-      {
-        name: "merch",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "merch";
-
-          mainContentState.value = "text";
-          centerText.value = `<img style=\"height: 32rem; display: block; margin: auto;\" src=\"${merchImageUrl}\" />`;
-        },
-      },
-      {
-        name: "luma cover",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "luma cover";
-
-          mainContentState.value = "text";
-          centerText.value = `<img style="display:block; margin:0 auto; width: 50%; height: auto; box-shadow: 0 0 10px rgba(0,0,0,0.5); border-radius: 10px;" src="${lumaHeaderImageUrl}" /><br /><p>Link in Luma description</p>`;
-
-          bottomRightNotes.value = "";
-        },
-      },
-      {
-        name: "group photo logo",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "group photo logo";
-
-          mainContentState.value = "text";
-          centerText.value = `
-          <div style="background-color: var(--session-bg, #f6f2ee); position: absolute; inset: 0; z-index: 10; align-content: center;">
-            <img src="${grainImageUrl}" alt="" style="position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; mix-blend-mode: soft-light; opacity: var(--session-grain-opacity, 1); display: block; object-fit: cover;" />
-
-            <img src="${logoImageUrl}" alt="" style="display: block; height: auto; width: calc(100% - 5rem); margin: 0 auto; filter: var(--session-logo-filter, none);" />
-          </div>`;
-
-          bottomRightNotes.value = "";
-        },
-      },
-      {
-        name: "see you",
-        set() {
-          selectedPreset.value = "UBC";
-          selectedPresetStage.value = "see you";
-
-          mainContentState.value = "text";
-          centerText.value = `Thank you for coming!<br/><br/>See you next Tuesday/Sunday`;
-
-          bottomRightNotes.value = `<p style="text-align:end">Donate at<br>atelier.place/donate</p>\n<img style=\"margin-top: 0.5ch\" src=\"data:image/svg+xml,${encodeURIComponent(openCollectiveQrCodeSvg)}\" />`;
-          bottomRightNotesSize.value = 1;
-        },
-      },
-    ],
-  },
-  {
-    name: "Weeknights",
-    stages: [
-      {
-        name: "welcome",
-        set() {
-          reset();
-
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "welcome";
-
-          topRightText.value = "V2 House";
-          qotd.value = "[TODO]";
-          bottomRightNotes.value = "Welcome to Atelier Weeknights ❤️";
-
-          bottomLeftNotes.value = `# Hosts\n\n${[
-            "Jonah",
-            "Shradha",
-            "Alex",
-            "Rae",
-            "Iris",
-            "Ray",
-          ].join("  \n")}`;
-          bottomLeftNotesSize.value = 2;
-
-          topLeftNotes.value = `# WIFI\n\nTELUS3176\n\nH46MdfvtvJK4\n\n\n<img style=\"margin-top: 0.5ch\" src=\"data:image/svg+xml,${encodeURIComponent(wifiQrCodeSvg)}\" />`;
-          topLeftNotesSize.value = 1;
-        },
-      },
-      {
-        name: "intro",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "intro";
-
-          bottomRightNotes.value = `# Intro
-1. Name
-1. What are you working on?
-1. Question of the day`;
-          bottomRightNotesSize.value = 2;
-        },
-      },
-      {
-        name: "work session1",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "work session1";
-
-          bottomRightNotes.value =
-            "Talk to a host for demos (short 2-min max show and tell)";
-          mainContentState.value = "timer";
-          countdownToTime.value =
-            currentTimePlusMinutesRoundedToNearest5Minutes(55);
-          countdownTitle.value = "Break Starts";
-        },
-      },
-      {
-        name: "break",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "break";
-
-          mainContentState.value = "timer";
-          countdownToTime.value =
-            currentTimePlusMinutesRoundedToNearest5Minutes(10);
-          countdownTitle.value = "Break Ends";
-        },
-      },
-      {
-        name: "work session2",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "work session2";
-
-          mainContentState.value = "timer";
-          countdownToTime.value =
-            currentTimePlusMinutesRoundedToNearest5Minutes(50);
-          countdownTitle.value = "Demos Start";
-        },
-      },
-      {
-        name: "demos",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "demos";
-
-          mainContentState.value = "text";
-          centerText.value = "Gather around for demos!";
-        },
-      },
-      {
-        name: "donations",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "donations";
-
-          mainContentState.value = "text";
-          centerText.value = `<p style="">Donate at<br>atelier.place/donate</p>\n<img style=\"width: 20rem; display: block; margin: auto; margin-top: 0.5ch;\" src=\"data:image/svg+xml,${encodeURIComponent(openCollectiveQrCodeSvg)}\" />`;
-        },
-      },
-      {
-        name: "merch",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "merch";
-
-          mainContentState.value = "text";
-          centerText.value = `<img style=\"height: 32rem; display: block; margin: auto;\" src=\"${merchImageUrl}\" />`;
-        },
-      },
-      {
-        name: "luma cover",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "luma cover";
-
-          mainContentState.value = "text";
-          centerText.value = `<img style="display:block; margin:0 auto; width: 50%; height: auto; box-shadow: 0 0 10px rgba(0,0,0,0.5); border-radius: 10px;" src="${lumaHeaderImageUrl}" /><br /><p>Link in Luma description</p>`;
-
-          bottomRightNotes.value = "";
-        },
-      },
-      {
-        name: "group photo logo",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "group photo logo";
-
-          mainContentState.value = "text";
-          centerText.value = `
-          <div style="background-color: var(--session-bg, #f6f2ee); position: absolute; inset: 0; z-index: 10; align-content: center;">
-            <img src="${grainImageUrl}" alt="" style="position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; mix-blend-mode: soft-light; opacity: var(--session-grain-opacity, 1); display: block; object-fit: cover;" />
-
-            <img src="${logoImageUrl}" alt="" style="display: block; height: auto; width: calc(100% - 5rem); margin: 0 auto; filter: var(--session-logo-filter, none);" />
-          </div>`;
-
-          bottomRightNotes.value = "";
-        },
-      },
-      {
-        name: "see you",
-        set() {
-          selectedPreset.value = "Weeknights";
-          selectedPresetStage.value = "see you";
-
-          mainContentState.value = "text";
-          centerText.value = `Thank you for coming!<br/><br/>See you next Tuesday/Sunday`;
-
-          bottomRightNotes.value = `<p style="text-align:end">Donate at<br>atelier.place/donate</p>\n<img style=\"margin-top: 0.5ch\" src=\"data:image/svg+xml,${encodeURIComponent(openCollectiveQrCodeSvg)}\" />`;
-          bottomRightNotesSize.value = 1;
-        },
-      },
-    ],
-  },
-] as const;
-
-function currentTimePlusMinutesRoundedToNearest5Minutes(minuteOffset: number) {
-  const now = new Date();
-  const currentMinutes = now.getMinutes();
-  const roundedMinutes = Math.round(currentMinutes / 5) * 5;
-  now.setMinutes(roundedMinutes + minuteOffset);
-
-  const hour = now.getHours();
-  const minute = now.getMinutes();
-
-  return {
-    hour,
-    minute,
-  };
+// Counted from the nearest five minutes.
+function timeIn(minutes: number): Time {
+  const end = new Date();
+  end.setMinutes(Math.round(end.getMinutes() / 5) * 5 + minutes);
+  return { hour: end.getHours(), minute: end.getMinutes() };
 }

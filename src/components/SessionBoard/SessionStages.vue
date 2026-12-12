@@ -1,27 +1,11 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { decks } from "./decks";
 import {
-  presets,
-  selectedPreset,
-  selectedPresetStage,
+  currentDeck,
+  currentIndex,
+  openDeck,
+  openSlide,
 } from "./useSessionBoardParams";
-
-const currentPreset = computed(
-  () => presets.find((p) => p.name === selectedPreset.value) ?? presets[0],
-);
-const labels: Record<string, string> = {
-  welcome: "Welcome",
-  intro: "Intros",
-  "work session1": "Focus 01",
-  break: "Break",
-  "work session2": "Focus 02",
-  demos: "Demos",
-  donations: "Donate",
-  merch: "Merch",
-  "luma cover": "Luma",
-  "group photo logo": "Photo",
-  "see you": "Goodbye",
-};
 </script>
 
 <template>
@@ -30,29 +14,27 @@ const labels: Record<string, string> = {
       <h2><span>Slides</span></h2>
       <div class="preset-buttons" aria-label="Session preset">
         <button
-          v-for="preset in presets"
-          :key="preset.name"
-          :aria-pressed="selectedPreset === preset.name"
-          @click="preset.stages[0].set()"
+          v-for="deck in decks"
+          :key="deck.id"
+          :aria-pressed="currentDeck.id === deck.id"
+          @click="openDeck(deck)"
         >
-          {{ preset.name }}
+          {{ deck.name }}
         </button>
       </div>
     </div>
     <ol class="stage-list">
-      <li v-for="(stage, index) in currentPreset.stages" :key="stage.name">
+      <li v-for="(slide, index) in currentDeck.slides" :key="slide.id">
         <button
-          :aria-current="
-            selectedPresetStage === stage.name ? 'step' : undefined
-          "
-          @click="stage.set()"
+          :aria-current="currentIndex === index ? 'step' : undefined"
+          @click="openSlide(index)"
         >
           <span class="stage-number">{{
             String(index + 1).padStart(2, "0")
           }}</span>
-          <span>{{ labels[stage.name] ?? stage.name }}</span>
+          <span>{{ slide.name }}</span>
           <span
-            v-if="selectedPresetStage === stage.name"
+            v-if="currentIndex === index"
             class="current-dot"
             aria-hidden="true"
           ></span>

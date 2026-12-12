@@ -19,5 +19,8 @@
 /checklist /checklists 301
 /checklist/ /checklists 301
 
+/slides /session 302
+/slides/ /session 302
+
 /session/new /session 301
 /session/new/ /session 301

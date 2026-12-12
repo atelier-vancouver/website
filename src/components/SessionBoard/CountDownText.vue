@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import bingBongJingle from "./jingles/bing-bong.wav";
-import { selectedPresetStage } from "./useSessionBoardParams";
 
 const props = defineProps<{
   hour: number;
@@ -14,13 +13,7 @@ watchEffect(() => {
     return;
   }
 
-  switch (selectedPresetStage.value) {
-    case "work session1":
-    case "break":
-    case "work session2":
-      new Audio(bingBongJingle).play();
-      break;
-  }
+  new Audio(bingBongJingle).play();
 });
 
 const targetDate = computed(() => {
