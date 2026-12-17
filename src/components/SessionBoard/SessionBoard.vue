@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watchEffect,
+} from "vue";
 import { useElementSize } from "@vueuse/core";
 import AnimatedLogo from "./AnimatedLogo.vue";
 import CountDownText from "./CountDownText.vue";
-import { loadDecks } from "./decks";
+import { decks, loadDecks } from "./decks";
 import EditorIcon from "./EditorIcon.vue";
 import Lines from "./Lines.vue";
 import { markdown } from "./markdown";
 import MerchInkFilter from "./MerchInkFilter.vue";
 import Pill from "./Pill.vue";
+import { imagesLoaded, preloadSlideImages } from "./preload-images";
 import SessionEditor from "./SessionEditor.vue";
 import SessionStages from "./SessionStages.vue";
 import { useIsNight } from "./useIsNight";
@@ -59,6 +67,15 @@ const previewStyle = computed(() =>
 onMounted(async () => {
   await loadDecks();
   startTimer(); // a link straight to a timer slide
+  // Once the editor and the slide on screen have loaded, fetch the other slides' images.
+  if (document.readyState !== "complete") {
+    await new Promise((resolve) =>
+      window.addEventListener("load", resolve, { once: true }),
+    );
+  }
+  await nextTick();
+  if (preview.value) await imagesLoaded(preview.value);
+  void preloadSlideImages(decks.value, currentDeck.value, currentIndex.value);
 });
 
 // Slides keep the automatic Vancouver sunrise/sunset theme.
