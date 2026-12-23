@@ -14,12 +14,12 @@
     "postinstall": "patch-package"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^13.7.0",
-    "@astrojs/react": "^5.0.7",
-    "@astrojs/vue": "^6.0.1",
+    "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/react": "^7.1.11",
+    "@astrojs/vue": "^7.1.7",
     "@react-hook/resize-observer": "^2.0.2",
     "@vueuse/core": "^15.1.0",
-    "astro": "^6.4.8",
+    "astro": "^7.5.3",
     "inter-ui": "^4.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -27,7 +27,7 @@
     "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.9",
+    "@astrojs/check": "^0.9.12",
     "@cloudflare/workers-types": "^4.20260702.1",
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "@types/react": "^19.3.4",
@@ -37,7 +37,7 @@
     "patch-package": "^8.0.1",
     "postcss-preset-env": "^11.6.3",
     "prettier": "^3.10.3",
-    "prettier-plugin-astro": "^0.14.1",
+    "prettier-plugin-astro": "^1.1.2",
     "sass": "^1.109.0",
     "typescript": "^6.0.3",
     "wrangler": "^4.177.0"
