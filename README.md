@@ -6,7 +6,7 @@ Check the notion for access to Cloudflare Pages.
 
 ## Session board
 
-Run `pnpm dev --port 23576` and open `/session` (23576 is the permanent local port, randomly selected once). `/session/new` redirects there through `public/_redirects`, which only applies to the deployed site and `wrangler dev`, not `pnpm dev`.
+Run `pnpm dev --port 23576` and open `/session` (23576 is the permanent local port, randomly selected once). `/session/new` redirects there through `public/_redirects`, which only applies to the deployed site and `npm run preview`, not `pnpm dev`.
 
 The slides themselves are edited on the dashboard, https://admin.atelier.place/slides (the host-discord-bot repository, which also keeps their history). `/api/slides` reads them from the `atelier-bot` Worker through the `SLIDES` service binding; there is no such Worker in `pnpm dev`, so it shows the bundled `default-decks.ts`. The page also remembers the last decks it loaded, so a session keeps working offline. The editor on `/session` is for live changes: they stay in the URL, carry over between slides, and never change the published decks.
 

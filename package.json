@@ -6,15 +6,15 @@
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro build",
-    "check": "astro check",
+    "check": "cf workers types && astro check",
     "preview": "astro preview",
-    "generate-types": "wrangler types",
+    "generate-types": "cf workers types",
     "astro": "astro",
     "format": "prettier --write .",
     "postinstall": "patch-package"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/react": "^7.1.11",
     "@astrojs/vue": "^7.1.7",
     "@react-hook/resize-observer": "^2.0.2",
@@ -28,18 +28,19 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@cloudflare/workers-types": "^4.20260702.1",
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/showdown": "^2.0.6",
+    "cf": "^1.4.0",
     "lefthook": "^2.3.3",
     "patch-package": "^8.0.1",
     "postcss-preset-env": "^11.6.3",
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "sass": "^1.109.0",
-    "typescript": "^6.0.3",
-    "wrangler": "^4.177.0"
+    "typescript": "^6.0.3"
   }
 }

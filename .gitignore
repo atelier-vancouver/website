@@ -4,7 +4,10 @@ dist/
 # generated types
 .astro/
 
-# wrangler cache
+# cf build output, generated types and local state
+.cloudflare/
+
+# local state from before cf replaced Wrangler
 .wrangler/
 
 # dependencies
